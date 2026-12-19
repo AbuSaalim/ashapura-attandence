@@ -12,6 +12,7 @@ import {
 import Sidebar from "@/components/dashboard/Sidebar";
 import Header from "@/components/dashboard/Header";
 import BottomNav from "@/components/dashboard/BottomNav";
+import InstallAppModal from "@/components/InstallAppModal";
 
 interface CurrentUser {
   name: string;
@@ -145,6 +146,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* 🚀 NEW MOBILE BOTTOM NAV */}
       <BottomNav navItems={navItems} />
+
+      {/* Custom Web App Install Prompt Modal */}
+      <InstallAppModal />
     </div>
   );
 }

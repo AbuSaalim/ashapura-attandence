@@ -20,7 +20,6 @@ export default function Sidebar({ isOpen, isCollapsed, setIsSidebarOpen, setIsCo
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
     "HR Operations": pathname.startsWith("/dashboard/hr"),
   });
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isInstalled, setIsInstalled] = useState(false);
 
   useEffect(() => {
@@ -34,45 +33,21 @@ export default function Sidebar({ isOpen, isCollapsed, setIsSidebarOpen, setIsCo
       return;
     }
 
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
-    }
-
-    const handleBeforeInstallPrompt = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-    };
-
     const handleAppInstalled = () => {
-      setDeferredPrompt(null);
       setIsInstalled(true);
-      toast.success("Ashapura Builders app installed successfully!");
+      toast.success("Ashapura ERP app installed successfully!");
     };
 
-    window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-    window.addEventListener("appinstalled", handleAppInstalled);
+    window.addEventListener("pwa-installed", handleAppInstalled);
 
     return () => {
-      window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
-      window.removeEventListener("appinstalled", handleAppInstalled);
+      window.removeEventListener("pwa-installed", handleAppInstalled);
     };
   }, []);
 
-  const handleInstallApp = async () => {
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const { outcome } = await deferredPrompt.userChoice;
-      if (outcome === "accepted") {
-        setDeferredPrompt(null);
-      }
-      return;
-    }
-
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    if (isIOS) {
-      toast.info('iOS par install karne ke liye Safari Share icon tap karein aur "Add to Home Screen" select karein.');
-    } else {
-      toast.info('Browser address bar ya menu (⋮) mein "Install Ashapura Builders" par click karein.');
+  const handleInstallApp = () => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("open-pwa-install-modal"));
     }
   };
 
