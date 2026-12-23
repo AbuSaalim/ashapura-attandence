@@ -9,6 +9,7 @@ import ConfirmDeleteModal from "@/components/ui/ConfirmDeleteModal";
 interface VendorLedgerModalProps {
   isOpen: boolean;
   vendor: VendorItem | null;
+  readOnly?: boolean;
   onClose: () => void;
   onUpdated?: () => void;
 }
@@ -16,6 +17,7 @@ interface VendorLedgerModalProps {
 export default function VendorLedgerModal({
   isOpen,
   vendor,
+  readOnly = false,
   onClose,
   onUpdated,
 }: VendorLedgerModalProps) {
@@ -188,14 +190,16 @@ export default function VendorLedgerModal({
                     >
                       {isBill ? "+" : "-"}₹{Math.round(tx.totalAmount || 0).toLocaleString("en-IN")}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTx(tx)}
-                      title={isBill ? "Delete Bill & Reverse Stock" : "Delete Payment"}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTx(tx)}
+                        title={isBill ? "Delete Bill & Reverse Stock" : "Delete Payment"}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               );

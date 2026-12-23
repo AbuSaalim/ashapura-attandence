@@ -23,6 +23,7 @@ import OpeningStockModal from "@/components/inventory/OpeningStockModal";
 import IssueMaterialModal from "@/components/inventory/IssueMaterialModal";
 import TransferStockModal from "@/components/inventory/TransferStockModal";
 import ConfirmDeleteModal from "@/components/ui/ConfirmDeleteModal";
+import { useDashboardUser } from "@/context/UserContext";
 
 export interface InventoryItem {
   _id: string;
@@ -65,7 +66,12 @@ export default function SiteInventoryPage() {
   const [transferItem, setTransferItem] = useState<InventoryItem | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<InventoryItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [isHRUser, setIsHRUser] = useState(false);
+  const currentUser = useDashboardUser();
+  const isHRUser = Boolean(currentUser?.role && String(currentUser.role).includes("HR"));
+  const isSuperAdmin = Boolean(
+    currentUser?.role && (String(currentUser.role).includes("Super") || String(currentUser.role).includes("Admin"))
+  );
+  const isPM = currentUser?.role === "Project Manager";
 
   // Tabs & Movement Logs state
   const [activeTab, setActiveTab] = useState<"stock" | "logs">("stock");
@@ -113,22 +119,29 @@ export default function SiteInventoryPage() {
 
   useEffect(() => {
     fetchSites();
-    fetch("/api/auth/me")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.role && String(data.role).includes("HR")) {
-          setIsHRUser(true);
-        }
-      })
-      .catch(() => {});
   }, [fetchSites]);
 
   useEffect(() => {
+    if (
+      currentUser?.role === "Project Manager" &&
+      Array.isArray(currentUser.assignedSites) &&
+      currentUser.assignedSites.length === 1
+    ) {
+      setSelectedSiteId(currentUser.assignedSites[0]);
+    }
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    if (!search.trim()) {
+      fetchInventory();
+      return;
+    }
     const timer = setTimeout(() => {
       fetchInventory();
-    }, 250);
+    }, 200);
     return () => clearTimeout(timer);
-  }, [fetchInventory]);
+  }, [currentUser, fetchInventory, search]);
 
   const fetchLogs = useCallback(async () => {
     setLogsLoading(true);
@@ -248,14 +261,16 @@ export default function SiteInventoryPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setIsSiteModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-white/10 bg-white/70 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-white text-sm font-semibold transition-colors cursor-pointer"
-          >
-            <Building2 className="h-4 w-4 text-blue-500" />
-            Manage Sites
-          </button>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => setIsSiteModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-white/10 bg-white/70 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-white text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <Building2 className="h-4 w-4 text-blue-500" />
+              Manage Sites
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
@@ -269,6 +284,43 @@ export default function SiteInventoryPage() {
           </button>
         </div>
       </div>
+
+      {/* Site Selector Bar (Super Admin / Multi-site PM / HR) */}
+      {sites.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-white/70 dark:bg-slate-900/40 backdrop-blur-xl border border-slate-200/60 dark:border-white/10 p-3 shadow-sm">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-2 flex items-center gap-1.5">
+            <Building2 className="h-3.5 w-3.5 text-blue-500" />
+            {isPM ? "Your Assigned Site:" : "Select Site:"}
+          </span>
+          {(!isPM || sites.length > 1) && (
+            <button
+              type="button"
+              onClick={() => setSelectedSiteId("ALL")}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                selectedSiteId === "ALL"
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10"
+              }`}
+            >
+              {isPM ? "All Assigned Sites" : "All Project Sites"}
+            </button>
+          )}
+          {sites.map((s) => (
+            <button
+              key={s._id}
+              type="button"
+              onClick={() => setSelectedSiteId(s._id)}
+              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                selectedSiteId === s._id
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-slate-100 dark:bg-white/5 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10"
+              }`}
+            >
+              {s.name}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">

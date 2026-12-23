@@ -16,12 +16,18 @@ export default async function DashboardRootRedirect() {
 
   try {
     const { payload } = await jose.jwtVerify(token, getJwtSecret());
-    const roleName = payload.role as string;
+    const roleName = String(payload.role || "");
+    const baseRole =
+      roleName === "Super_Admin" || roleName === "Super Admin"
+        ? "Super Admin"
+        : roleName.split("_")[0];
 
-    if (roleName.includes("Super") || roleName.includes("Admin")) {
+    if (baseRole.includes("Super") || baseRole.includes("Admin")) {
       targetRoute = "/dashboard/super-admin";
-    } else if (roleName.includes("HR")) {
+    } else if (baseRole === "HR") {
       targetRoute = "/dashboard/hr";
+    } else if (baseRole === "Project Manager") {
+      targetRoute = "/dashboard/project-manager";
     } else {
       targetRoute = "/dashboard/employee";
     }

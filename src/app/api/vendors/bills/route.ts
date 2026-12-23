@@ -5,13 +5,17 @@ import Site from "@/models/Site";
 import VendorTransaction from "@/models/VendorTransaction";
 import SiteInventory from "@/models/SiteInventory";
 import InventoryLog from "@/models/InventoryLog";
-import { verifyVendorAccess } from "@/lib/payrollAuth";
+import {
+  verifyVendorReadAccess,
+  verifyVendorWriteAccess,
+  getAssignedSiteIdsForUser,
+} from "@/lib/payrollAuth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = await verifyVendorAccess();
+    const auth = await verifyVendorReadAccess();
     if (!auth.authorized) return auth.response;
 
     await connectToDatabase();
@@ -19,9 +23,24 @@ export async function GET(req: NextRequest) {
     const vendorId = searchParams.get("vendorId");
     const siteId = searchParams.get("siteId");
 
+    const pmSiteIds = await getAssignedSiteIdsForUser(auth.userId, auth.role);
     const filter: Record<string, any> = { type: "BILL" };
     if (vendorId) filter.vendorId = vendorId;
-    if (siteId) filter.siteId = siteId;
+    if (pmSiteIds !== null) {
+      if (siteId) {
+        if (!pmSiteIds.includes(siteId)) {
+          return NextResponse.json(
+            { error: "Forbidden: You are not assigned to this site." },
+            { status: 403 }
+          );
+        }
+        filter.siteId = siteId;
+      } else {
+        filter.siteId = { $in: pmSiteIds };
+      }
+    } else if (siteId) {
+      filter.siteId = siteId;
+    }
 
     const bills = await VendorTransaction.find(filter)
       .populate("vendorId", "name firmName")
@@ -42,7 +61,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await verifyVendorAccess();
+    const auth = await verifyVendorWriteAccess();
     if (!auth.authorized) return auth.response;
 
     const body = await req.json();
@@ -56,6 +75,14 @@ export async function POST(req: NextRequest) {
     }
 
     await connectToDatabase();
+
+    const pmSiteIds = await getAssignedSiteIdsForUser(auth.userId, auth.role);
+    if (pmSiteIds !== null && !pmSiteIds.includes(siteId)) {
+      return NextResponse.json(
+        { error: "Forbidden: You can only create material bills for your assigned site(s)." },
+        { status: 403 }
+      );
+    }
 
     const [vendor, site] = await Promise.all([
       Vendor.findById(vendorId),

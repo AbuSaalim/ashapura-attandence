@@ -31,22 +31,32 @@ export async function POST(request: Request) {
     // Role Fetching
     const role = await Role.findById(user.role);
     const roleName = role ? role.name : "Unknown";
+    const baseRole =
+      roleName === "Super_Admin" || roleName === "Super Admin"
+        ? "Super Admin"
+        : roleName.split("_")[0];
 
     let redirectUrl = "/dashboard/employee";
-    
-    if (roleName.includes("Super") || roleName.includes("Admin")) {
+    if (baseRole.includes("Super") || baseRole.includes("Admin")) {
       redirectUrl = "/dashboard/super-admin";
-    } else if (roleName.includes("HR")) {
+    } else if (baseRole === "HR") {
       redirectUrl = "/dashboard/hr";
+    } else if (baseRole === "Project Manager") {
+      redirectUrl = "/dashboard/project-manager";
     }
-    
+
+    const assignedSites = Array.isArray(user.assignedSites)
+      ? user.assignedSites.map((id: any) => id.toString())
+      : [];
+
     // JWT Creation
     const secret = getJwtSecret();
-    
+
     const token = await new SignJWT({
       userId: user._id.toString(),
       email: user.email,
       role: roleName,
+      assignedSites,
       // 🚀 THE FIX: Convert heavy Mongoose array to plain JavaScript array
       permissions: role && role.permissions ? Array.from(role.permissions) : [],
     })

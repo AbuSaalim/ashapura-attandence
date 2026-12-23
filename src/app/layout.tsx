@@ -40,7 +40,6 @@ export const metadata: Metadata = {
 import { Toaster } from "sonner";
 
 import { ThemeProvider } from "@/components/ThemeProvider";
-import SplashScreen from "@/components/SplashScreen";
 import PWARegister from "@/components/PWARegister";
 import { Analytics } from "@vercel/analytics/react";
 
@@ -61,7 +60,6 @@ export default function RootLayout({
       >
         <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
           <PWARegister />
-          <SplashScreen />
           {children}
           <Analytics />
           <Toaster

@@ -16,6 +16,7 @@ export interface IUser extends Document {
   email: string;
   passwordHash: string;
   role: mongoose.Types.ObjectId;
+  assignedSites?: mongoose.Types.ObjectId[];
   isActive: boolean;
   passkeys: IPasskey[];
   currentChallenge?: string;
@@ -71,6 +72,10 @@ const UserSchema = new Schema<IUser>(
       type: Schema.Types.ObjectId,
       ref: "Role",
       required: true,
+    },
+    assignedSites: {
+      type: [{ type: Schema.Types.ObjectId, ref: "Site" }],
+      default: [],
     },
     isActive: {
       type: Boolean,

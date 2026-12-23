@@ -12,7 +12,7 @@ export async function PUT(request: Request) {
     if (!auth.authorized) return auth.response;
 
     const body = await request.json();
-    const { userId, name, email, isActive, newPassword, permissions } = body;
+    const { userId, name, email, isActive, newPassword, permissions, assignedSites } = body;
 
     if (!userId) {
       return NextResponse.json({ message: "User ID is required" }, { status: 400 });
@@ -29,6 +29,9 @@ export async function PUT(request: Request) {
     if (name) user.name = name;
     if (email) user.email = email;
     if (isActive !== undefined) user.isActive = isActive;
+    if (Array.isArray(assignedSites)) {
+      user.assignedSites = assignedSites.filter(Boolean);
+    }
 
     // 2. Update Permissions in the Role document
     const role = await Role.findById(user.role);

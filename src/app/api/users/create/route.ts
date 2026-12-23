@@ -12,12 +12,23 @@ export async function POST(request: Request) {
         if (!auth.authorized) return auth.response;
 
         const body = await request.json();
-        const { name, email, password, role, permissions } = body;
+        const { name, email, password, role, permissions, assignedSites } = body;
 
         // Validate required fields
         if (!name || !email || !password || !role) {
             return NextResponse.json(
                 { message: "All fields are required" },
+                { status: 400 }
+            );
+        }
+
+        const normalizedSites = Array.isArray(assignedSites)
+            ? assignedSites.map((s: any) => String(s)).filter(Boolean)
+            : [];
+
+        if (role === "Project Manager" && normalizedSites.length === 0) {
+            return NextResponse.json(
+                { message: "Please assign at least one project site for Project Manager" },
                 { status: 400 }
             );
         }
@@ -53,6 +64,7 @@ export async function POST(request: Request) {
             email,
             passwordHash: hashedPassword,
             role: newRole._id,
+            assignedSites: role === "Project Manager" ? normalizedSites : [],
             isActive: true,
         });
 

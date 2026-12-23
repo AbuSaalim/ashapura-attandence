@@ -4,31 +4,25 @@ import { useEffect, useState } from "react";
 import { Users, Clock, ClipboardList, LayoutDashboard, Wallet } from "lucide-react";
 import Link from "next/link";
 import AttendanceCard from "@/components/AttendanceCard";
+import { useDashboardUser } from "@/context/UserContext";
 
 export default function HROverviewDashboard() {
   const [stats, setStats] = useState({ totalStaff: 0, activeToday: 0, pendingLeaves: 0 });
-  const [currentUser, setCurrentUser] = useState<any | null>(null);
+  const currentUser = useDashboardUser();
 
   useEffect(() => {
-    fetch("/api/auth/me")
+    fetch("/api/hr/overview")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (data) setCurrentUser(data);
+        if (data) {
+          setStats({
+            totalStaff: data.totalStaff || 0,
+            activeToday: data.activeToday || 0,
+            pendingLeaves: data.pendingLeaves || 0,
+          });
+        }
       })
-      .catch((err) => console.error("Auth User Error:", err));
-
-    // Dynamic overview pipeline calculations with fail-safes
-    Promise.all([
-      fetch("/api/hr/users").then(res => res.ok ? res.json() : { employees: [] }),
-      fetch("/api/hr/attendance").then(res => res.ok ? res.json() : { attendances: [] }),
-      fetch("/api/hr/leaves").then(res => res.ok ? res.json() : { leaves: [] })
-    ]).then(([usersData, attData, leavesData]) => {
-      setStats({
-        totalStaff: usersData.employees?.length || 0,
-        activeToday: attData.attendances?.filter((a: any) => a.status === "In Progress" || a.status === "Present").length || 0,
-        pendingLeaves: leavesData.leaves?.filter((l: any) => l.status === "Pending").length || 0
-      });
-    }).catch(err => console.error("Dashboard Stats Error:", err));
+      .catch((err) => console.error("Dashboard Stats Error:", err));
   }, []);
 
   const isSuperAdmin = currentUser?.role === "Super Admin" || currentUser?.role?.includes("Super");

@@ -4,7 +4,7 @@ import Vendor from "@/models/Vendor";
 import VendorTransaction from "@/models/VendorTransaction";
 import SiteInventory from "@/models/SiteInventory";
 import InventoryLog from "@/models/InventoryLog";
-import { verifyVendorAccess } from "@/lib/payrollAuth";
+import { verifyVendorWriteAccess, getAssignedSiteIdsForUser } from "@/lib/payrollAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> | { id: string } }
 ) {
   try {
-    const auth = await verifyVendorAccess();
+    const auth = await verifyVendorWriteAccess();
     if (!auth.authorized) return auth.response;
 
     const resolvedParams = await Promise.resolve(context.params);
@@ -24,6 +24,19 @@ export async function DELETE(
     const tx = await VendorTransaction.findById(txId);
     if (!tx) {
       return NextResponse.json({ error: "Transaction not found" }, { status: 404 });
+    }
+
+    const pmSiteIds = await getAssignedSiteIdsForUser(auth.userId, auth.role);
+    if (
+      pmSiteIds !== null &&
+      tx.type === "BILL" &&
+      tx.siteId &&
+      !pmSiteIds.includes(tx.siteId.toString())
+    ) {
+      return NextResponse.json(
+        { error: "Forbidden: You can only delete bills for your assigned site(s)." },
+        { status: 403 }
+      );
     }
 
     if (tx.type === "PAYMENT") {

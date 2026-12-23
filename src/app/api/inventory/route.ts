@@ -3,7 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import SiteInventory from "@/models/SiteInventory";
 import InventoryLog from "@/models/InventoryLog";
 import Site from "@/models/Site";
-import { verifyInventoryAccess } from "@/lib/payrollAuth";
+import { verifyInventoryAccess, getAssignedSiteIdsForUser } from "@/lib/payrollAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -20,8 +20,21 @@ export async function GET(req: NextRequest) {
     const search = (searchParams.get("search") || "").trim();
     const lowStockOnly = searchParams.get("lowStockOnly") === "true";
 
+    const pmSiteIds = await getAssignedSiteIdsForUser(auth.userId, auth.role);
     const filter: Record<string, any> = {};
-    if (siteId && siteId !== "ALL") {
+    if (pmSiteIds !== null) {
+      if (siteId && siteId !== "ALL") {
+        if (!pmSiteIds.includes(siteId)) {
+          return NextResponse.json(
+            { error: "Forbidden: You are not assigned to this site." },
+            { status: 403 }
+          );
+        }
+        filter.siteId = siteId;
+      } else {
+        filter.siteId = { $in: pmSiteIds };
+      }
+    } else if (siteId && siteId !== "ALL") {
       filter.siteId = siteId;
     }
     if (search) {
@@ -91,6 +104,14 @@ export async function POST(req: NextRequest) {
     }
 
     await connectToDatabase();
+
+    const pmSiteIds = await getAssignedSiteIdsForUser(auth.userId, auth.role);
+    if (pmSiteIds !== null && !pmSiteIds.includes(siteId)) {
+      return NextResponse.json(
+        { error: "Forbidden: You can only add stock to your assigned site(s)." },
+        { status: 403 }
+      );
+    }
 
     const site = await Site.findById(siteId);
     if (!site) {
@@ -166,6 +187,16 @@ export async function PUT(req: NextRequest) {
     }
 
     await connectToDatabase();
+    const pmSiteIds = await getAssignedSiteIdsForUser(auth.userId, auth.role);
+    if (pmSiteIds !== null) {
+      const target = await SiteInventory.findById(id).select("siteId").lean();
+      if (target && !pmSiteIds.includes((target as any).siteId?.toString())) {
+        return NextResponse.json(
+          { error: "Forbidden: You are not assigned to this site." },
+          { status: 403 }
+        );
+      }
+    }
     const updateData: Record<string, any> = {};
     if (minThreshold !== undefined && !Number.isNaN(Number(minThreshold))) {
       updateData.minThreshold = Math.max(0, Number(minThreshold));
@@ -214,6 +245,16 @@ export async function DELETE(req: NextRequest) {
     }
 
     await connectToDatabase();
+    const pmSiteIds = await getAssignedSiteIdsForUser(auth.userId, auth.role);
+    if (pmSiteIds !== null) {
+      const target = await SiteInventory.findById(id).select("siteId").lean();
+      if (target && !pmSiteIds.includes((target as any).siteId?.toString())) {
+        return NextResponse.json(
+          { error: "Forbidden: You are not assigned to this site." },
+          { status: 403 }
+        );
+      }
+    }
     const deleted = await SiteInventory.findByIdAndDelete(id);
     if (!deleted) {
       return NextResponse.json({ error: "Inventory item not found" }, { status: 404 });

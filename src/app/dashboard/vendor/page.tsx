@@ -27,6 +27,7 @@ import RecordPaymentModal from "@/components/vendors/RecordPaymentModal";
 import VendorLedgerModal from "@/components/vendors/VendorLedgerModal";
 import SiteManagerModal from "@/components/sites/SiteManagerModal";
 import ConfirmDeleteModal from "@/components/ui/ConfirmDeleteModal";
+import { useDashboardUser } from "@/context/UserContext";
 
 interface VendorSummary {
   totalVendors: number;
@@ -64,6 +65,11 @@ function VendorEntryContent() {
   const [ledgerVendor, setLedgerVendor] = useState<VendorItem | null>(null);
   const [deleteVendorTarget, setDeleteVendorTarget] = useState<VendorItem | null>(null);
   const [isDeletingVendor, setIsDeletingVendor] = useState(false);
+  const currentUser = useDashboardUser();
+  const isHRUser = Boolean(currentUser?.role === "HR" || currentUser?.role?.includes("HR"));
+  const isSuperAdmin = Boolean(
+    currentUser?.role?.includes("Super") || currentUser?.role?.includes("Admin")
+  );
 
   const fetchVendors = useCallback(async () => {
     setLoading(true);
@@ -101,11 +107,15 @@ function VendorEntryContent() {
   }, [search, categoryFilter]);
 
   useEffect(() => {
+    if (!search.trim()) {
+      fetchVendors();
+      return;
+    }
     const timer = setTimeout(() => {
       fetchVendors();
-    }, 250);
+    }, 200);
     return () => clearTimeout(timer);
-  }, [fetchVendors]);
+  }, [fetchVendors, search]);
 
   // Auto-open Add Material Bill when navigated from Low Stock "Order" shortcut
   useEffect(() => {
@@ -196,38 +206,49 @@ function VendorEntryContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setIsSiteModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-white/10 bg-white/70 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-white text-sm font-semibold transition-colors cursor-pointer"
-          >
-            <Building2 className="h-4 w-4 text-blue-500" />
-            Manage Sites
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setBillVendorId(undefined);
-              setPrefillBill(null);
-              setIsBillModalOpen(true);
-            }}
-            disabled={vendors.length === 0}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-emerald-600/20 transition-all cursor-pointer"
-          >
-            <Receipt className="h-4 w-4" />
-            Add Material Bill
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingVendor(null);
-              setIsVendorModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold shadow-lg shadow-blue-600/25 transition-all cursor-pointer"
-          >
-            <Plus className="h-4 w-4" />
-            Add Vendor
-          </button>
+          {isHRUser && (
+            <span className="px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-400 text-xs font-bold">
+              View-Only Access (HR)
+            </span>
+          )}
+          {isSuperAdmin && (
+            <button
+              type="button"
+              onClick={() => setIsSiteModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-white/10 bg-white/70 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 text-slate-800 dark:text-white text-sm font-semibold transition-colors cursor-pointer"
+            >
+              <Building2 className="h-4 w-4 text-blue-500" />
+              Manage Sites
+            </button>
+          )}
+          {!isHRUser && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setBillVendorId(undefined);
+                  setPrefillBill(null);
+                  setIsBillModalOpen(true);
+                }}
+                disabled={vendors.length === 0}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-bold shadow-lg shadow-emerald-600/20 transition-all cursor-pointer"
+              >
+                <Receipt className="h-4 w-4" />
+                Add Material Bill
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingVendor(null);
+                  setIsVendorModalOpen(true);
+                }}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold shadow-lg shadow-blue-600/25 transition-all cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                Add Vendor
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -354,26 +375,30 @@ function VendorEntryContent() {
                     </td>
                     <td className="py-3.5 px-5 text-right">
                       <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setBillVendorId(v._id);
-                            setPrefillBill(null);
-                            setIsBillModalOpen(true);
-                          }}
-                          title="Add Material Bill"
-                          className="p-2 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-500/10 transition-colors cursor-pointer"
-                        >
-                          <Receipt className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setPaymentVendor(v)}
-                          title="Record Payment"
-                          className="p-2 rounded-lg text-slate-500 hover:text-purple-600 hover:bg-purple-500/10 transition-colors cursor-pointer"
-                        >
-                          <Wallet className="h-4 w-4" />
-                        </button>
+                        {!isHRUser && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setBillVendorId(v._id);
+                                setPrefillBill(null);
+                                setIsBillModalOpen(true);
+                              }}
+                              title="Add Material Bill"
+                              className="p-2 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                            >
+                              <Receipt className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPaymentVendor(v)}
+                              title="Record Payment"
+                              className="p-2 rounded-lg text-slate-500 hover:text-purple-600 hover:bg-purple-500/10 transition-colors cursor-pointer"
+                            >
+                              <Wallet className="h-4 w-4" />
+                            </button>
+                          </>
+                        )}
                         <button
                           type="button"
                           onClick={() => setLedgerVendor(v)}
@@ -382,25 +407,29 @@ function VendorEntryContent() {
                         >
                           <FileText className="h-4 w-4" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingVendor(v);
-                            setIsVendorModalOpen(true);
-                          }}
-                          title="Edit Vendor"
-                          className="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-500/10 transition-colors cursor-pointer"
-                        >
-                          <Edit2 className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDeleteVendorTarget(v)}
-                          title="Remove Vendor"
-                          className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {!isHRUser && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingVendor(v);
+                                setIsVendorModalOpen(true);
+                              }}
+                              title="Edit Vendor"
+                              className="p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-500/10 transition-colors cursor-pointer"
+                            >
+                              <Edit2 className="h-4 w-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteVendorTarget(v)}
+                              title="Remove Vendor"
+                              className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -442,27 +471,29 @@ function VendorEntryContent() {
                   <span className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
                     ₹{Math.round(bill.totalAmount || 0).toLocaleString("en-IN")}
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPrefillBill({
-                        vendorId: bill.vendorId?._id || "",
-                        siteId: bill.siteId?._id || "",
-                        items: (bill.items || []).map((it: any) => ({
-                          materialName: it.materialName || "",
-                          unit: it.unit || "Bags",
-                          qty: String(it.qty ?? ""),
-                          rate: String(it.rate ?? ""),
-                        })),
-                      });
-                      setIsBillModalOpen(true);
-                    }}
-                    title="Repeat this bill"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 transition-colors cursor-pointer"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    Repeat
-                  </button>
+                  {!isHRUser && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrefillBill({
+                          vendorId: bill.vendorId?._id || "",
+                          siteId: bill.siteId?._id || "",
+                          items: (bill.items || []).map((it: any) => ({
+                            materialName: it.materialName || "",
+                            unit: it.unit || "Bags",
+                            qty: String(it.qty ?? ""),
+                            rate: String(it.rate ?? ""),
+                          })),
+                        });
+                        setIsBillModalOpen(true);
+                      }}
+                      title="Repeat this bill"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-blue-500/10 hover:bg-blue-500/20 text-blue-600 dark:text-blue-400 transition-colors cursor-pointer"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                      Repeat
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -499,6 +530,7 @@ function VendorEntryContent() {
       <VendorLedgerModal
         isOpen={!!ledgerVendor}
         vendor={ledgerVendor}
+        readOnly={isHRUser}
         onClose={() => setLedgerVendor(null)}
         onUpdated={fetchVendors}
       />

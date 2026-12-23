@@ -6,25 +6,20 @@ import { useRouter } from "next/navigation";
 import {
   LayoutDashboard, Users, Settings, ShieldCheck,
   PenTool, HardHat, FileClock, Wallet, ClipboardList, CalendarDays,
-  Truck, Package
+  Truck, Package, Building2
 } from "lucide-react";
 
 import Sidebar from "@/components/dashboard/Sidebar";
 import Header from "@/components/dashboard/Header";
 import BottomNav from "@/components/dashboard/BottomNav";
 import InstallAppModal from "@/components/InstallAppModal";
-
-interface CurrentUser {
-  name: string;
-  email: string;
-  role: string;
-}
+import { UserContext, DashboardUser } from "@/context/UserContext";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  const [currentUser, setCurrentUser] = useState<DashboardUser | null>(null);
 
   const router = useRouter();
 
@@ -70,6 +65,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       { name: "Daily Punch", href: "/dashboard/employee", icon: FileClock },
       { name: "Attendance Calendar", href: "/dashboard/employee/calendar", icon: CalendarDays },
       { name: "Request Leave", href: "/dashboard/employee/leaves", icon: ClipboardList },
+    ];
+
+    const projectManagerItems = [
+      { name: "My Workspace", isSection: true },
+      { name: "Daily Punch", href: "/dashboard/project-manager", icon: FileClock },
+      { name: "Attendance Calendar", href: "/dashboard/project-manager/calendar", icon: CalendarDays },
+      { name: "Request Leave", href: "/dashboard/project-manager/leaves", icon: ClipboardList },
       { name: "Site & Stock", isSection: true },
       { name: "Vendor Entry", href: "/dashboard/vendor", icon: Truck },
       { name: "Site Inventory", href: "/dashboard/inventory", icon: Package },
@@ -91,64 +93,64 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         { name: "HR Operations", isSection: true },
         ...hrItems.map((item, idx) => (idx === 0 ? { ...item, name: "HR Overview" } : item)),
         { name: "Site & Stock", isSection: true },
+        { name: "Sites / Projects", href: "/dashboard/sites", icon: Building2 },
         { name: "Vendor Entry", href: "/dashboard/vendor", icon: Truck },
         { name: "Site Inventory", href: "/dashboard/inventory", icon: Package },
         { name: "Preferences", isSection: true },
         { name: "Settings", href: "/dashboard/super-admin/settings", icon: Settings },
       ];
-    } else if (currentUser.role.includes("HR")) {
+    } else if (currentUser.role === "HR" || currentUser.role.includes("HR")) {
       navItems = [
         { name: "HR Operations", isSection: true },
         ...hrItems,
         { name: "Site & Stock", isSection: true },
+        { name: "Vendor Entry", href: "/dashboard/vendor", icon: Truck },
         { name: "Site Inventory", href: "/dashboard/inventory", icon: Package },
       ];
+    } else if (currentUser.role === "Project Manager") {
+      navItems = projectManagerItems;
     } else {
       navItems = employeeItems;
     }
   }
 
   return (
-    <div className="relative h-screen w-full bg-slate-50 dark:bg-slate-950 flex overflow-hidden font-sans">
-      {/* Background Orbs */}
-      <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden">
-        <div className="absolute -top-[20%] -left-[10%] h-[600px] w-[600px] rounded-full bg-purple-400/30 dark:bg-purple-600/15 mix-blend-multiply dark:mix-blend-screen blur-[120px] animate-pulse"></div>
-        <div className="absolute -bottom-[20%] -right-[10%] h-[600px] w-[600px] rounded-full bg-blue-400/30 dark:bg-blue-600/15 mix-blend-multiply dark:mix-blend-screen blur-[120px] animate-pulse" style={{ animationDelay: "3s" }}></div>
-      </div>
+    <UserContext.Provider value={currentUser}>
+      <div className="relative h-screen w-full bg-slate-50 dark:bg-slate-950 flex overflow-hidden font-sans">
+        {isSidebarOpen && (
+          <div className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm lg:hidden transition-opacity" onClick={() => setIsSidebarOpen(false)} />
+        )}
 
-      {isSidebarOpen && (
-        <div className="fixed inset-0 z-[90] bg-black/60 backdrop-blur-sm lg:hidden transition-opacity" onClick={() => setIsSidebarOpen(false)} />
-      )}
-
-      {/* SIDEBAR FOR DESKTOP & MOBILE MENU */}
-      <Sidebar
-        isOpen={isSidebarOpen}
-        isCollapsed={isCollapsed}
-        setIsSidebarOpen={setIsSidebarOpen}
-        setIsCollapsed={setIsCollapsed}
-        currentUser={currentUser}
-        navItems={navItems}
-      />
-
-      {/* Content Stream */}
-      <div className="flex-1 flex flex-col min-w-0 h-screen relative">
-        <Header
+        {/* SIDEBAR FOR DESKTOP & MOBILE MENU */}
+        <Sidebar
+          isOpen={isSidebarOpen}
+          isCollapsed={isCollapsed}
           setIsSidebarOpen={setIsSidebarOpen}
-          handleLogout={handleLogout}
-          isLoggingOut={isLoggingOut}
+          setIsCollapsed={setIsCollapsed}
+          currentUser={currentUser}
+          navItems={navItems}
         />
 
-        {/* 🚀 ADDED pb-24 padding at bottom so content doesn't hide behind mobile nav */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 custom-scrollbar">
-          {children}
-        </main>
+        {/* Content Stream */}
+        <div className="flex-1 flex flex-col min-w-0 h-screen relative">
+          <Header
+            setIsSidebarOpen={setIsSidebarOpen}
+            handleLogout={handleLogout}
+            isLoggingOut={isLoggingOut}
+          />
+
+          {/* 🚀 ADDED pb-24 padding at bottom so content doesn't hide behind mobile nav */}
+          <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 custom-scrollbar">
+            {children}
+          </main>
+        </div>
+
+        {/* 🚀 NEW MOBILE BOTTOM NAV */}
+        <BottomNav navItems={navItems} />
+
+        {/* Custom Web App Install Prompt Modal */}
+        <InstallAppModal />
       </div>
-
-      {/* 🚀 NEW MOBILE BOTTOM NAV */}
-      <BottomNav navItems={navItems} />
-
-      {/* Custom Web App Install Prompt Modal */}
-      <InstallAppModal />
-    </div>
+    </UserContext.Provider>
   );
 }

@@ -3,7 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import InventoryLog from "@/models/InventoryLog";
 import Site from "@/models/Site";
 import Vendor from "@/models/Vendor";
-import { verifyInventoryAccess } from "@/lib/payrollAuth";
+import { verifyInventoryAccess, getAssignedSiteIdsForUser } from "@/lib/payrollAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -23,8 +23,23 @@ export async function GET(req: NextRequest) {
     const type = (searchParams.get("type") || "").trim();
     const date = (searchParams.get("date") || "").trim();
 
+    const pmSiteIds = await getAssignedSiteIdsForUser(auth.userId, auth.role);
     const filter: Record<string, any> = {};
-    if (siteId && siteId !== "ALL") filter.siteId = siteId;
+    if (pmSiteIds !== null) {
+      if (siteId && siteId !== "ALL") {
+        if (!pmSiteIds.includes(siteId)) {
+          return NextResponse.json(
+            { error: "Forbidden: You are not assigned to this site." },
+            { status: 403 }
+          );
+        }
+        filter.siteId = siteId;
+      } else {
+        filter.siteId = { $in: pmSiteIds };
+      }
+    } else if (siteId && siteId !== "ALL") {
+      filter.siteId = siteId;
+    }
     if (type && type !== "ALL") filter.type = type;
     if (date) filter.date = date;
 

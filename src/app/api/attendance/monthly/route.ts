@@ -30,11 +30,13 @@ export async function GET(request: Request) {
     );
 
     // Create regex to match dates like "2026-06-XX"
-    const datePattern = new RegExp(`^${year}-${month.padStart(2, '0')}`);
+    const datePattern = new RegExp(`^${year}-${month.padStart(2, "0")}`);
 
-    const attendances = await Attendance.find({ userId, date: { $regex: datePattern } });
-    const leaves = await Leave.find({ userId, date: { $regex: datePattern } });
-    const holidays = await PublicHoliday.find({ isActive: true, dateString: { $regex: datePattern } });
+    const [attendances, leaves, holidays] = await Promise.all([
+      Attendance.find({ userId, date: { $regex: datePattern } }).lean(),
+      Leave.find({ userId, date: { $regex: datePattern } }).lean(),
+      PublicHoliday.find({ isActive: true, dateString: { $regex: datePattern } }).lean(),
+    ]);
 
     return NextResponse.json({ attendances, leaves, holidays });
 

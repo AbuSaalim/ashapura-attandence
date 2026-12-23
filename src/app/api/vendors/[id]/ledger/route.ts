@@ -3,7 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import Vendor from "@/models/Vendor";
 import VendorTransaction from "@/models/VendorTransaction";
 import Site from "@/models/Site";
-import { verifyVendorAccess } from "@/lib/payrollAuth";
+import { verifyVendorReadAccess } from "@/lib/payrollAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> | { id: string } }
 ) {
   try {
-    const auth = await verifyVendorAccess();
+    const auth = await verifyVendorReadAccess();
     if (!auth.authorized) return auth.response;
 
     const resolvedParams = await Promise.resolve(context.params);

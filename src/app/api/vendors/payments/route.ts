@@ -2,13 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Vendor from "@/models/Vendor";
 import VendorTransaction from "@/models/VendorTransaction";
-import { verifyVendorAccess } from "@/lib/payrollAuth";
+import { verifyVendorWriteAccess } from "@/lib/payrollAuth";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await verifyVendorAccess();
+    const auth = await verifyVendorWriteAccess();
     if (!auth.authorized) return auth.response;
 
     const body = await req.json();

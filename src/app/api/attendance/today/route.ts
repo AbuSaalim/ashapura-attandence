@@ -18,29 +18,30 @@ export async function GET(request: Request) {
     // Aaj ki date nikalo YYYY-MM-DD format mein (Strict IST Timezone)
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 
-    // Check if on APPROVED leave today (Pending or Rejected should NOT block punch)
-    const leaveRecord = await Leave.findOne({ userId, date: today, status: "Approved" });
+    // Fetch Leave & Attendance in parallel with lean()
+    const [leaveRecord, attendanceRecord] = await Promise.all([
+      Leave.findOne({ userId, date: today, status: "Approved" }).lean(),
+      Attendance.findOne({ userId, date: today }).lean(),
+    ]);
+
     if (leaveRecord) {
-      return NextResponse.json({ 
-        hasPunchedIn: false, 
-        hasPunchedOut: false, 
-        isOnLeave: true, 
-        leaveStatus: leaveRecord.status 
+      return NextResponse.json({
+        hasPunchedIn: false,
+        hasPunchedOut: false,
+        isOnLeave: true,
+        leaveStatus: (leaveRecord as any).status,
       });
     }
 
-    // Check attendance record
-    const attendanceRecord = await Attendance.findOne({ userId, date: today });
-    
     if (!attendanceRecord) {
       return NextResponse.json({ hasPunchedIn: false, hasPunchedOut: false, isOnLeave: false });
     }
 
     return NextResponse.json({
-      hasPunchedIn: !!attendanceRecord.punchIn?.time,
-      hasPunchedOut: !!attendanceRecord.punchOut?.time,
+      hasPunchedIn: !!(attendanceRecord as any).punchIn?.time,
+      hasPunchedOut: !!(attendanceRecord as any).punchOut?.time,
       isOnLeave: false,
-      record: attendanceRecord
+      record: attendanceRecord,
     });
 
   } catch (error) {

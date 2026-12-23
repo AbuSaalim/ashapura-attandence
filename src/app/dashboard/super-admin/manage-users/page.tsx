@@ -14,10 +14,11 @@ import {
   Key,
   UserCog,
   AlertTriangle,
+  Building2,
 } from "lucide-react";
 import { toast } from "sonner";
 
-// Only HR and Employee roles are active
+// Active roles: HR, Employee, and Project Manager
 const rolePermissionsMap: Record<string, string[]> = {
   HR: [
     "view_employees",
@@ -32,7 +33,21 @@ const rolePermissionsMap: Record<string, string[]> = {
     "request_leave",
     "view_attendance",
   ],
+  "Project Manager": [
+    "view_assigned_inventory",
+    "manage_assigned_inventory",
+    "view_vendors",
+    "create_vendor_bill",
+    "mark_attendance",
+    "request_leave",
+  ],
 };
+
+interface SiteOption {
+  _id: string;
+  name: string;
+  location?: string;
+}
 
 interface StaffUser {
   id: string;
@@ -41,11 +56,15 @@ interface StaffUser {
   role: string;
   isActive: boolean;
   permissions: string[];
+  assignedSites?: string[];
+  assignedSiteNames?: string[];
 }
 
 export default function ManageUsersPage() {
   const [role, setRole] = useState("");
   const [activePermissions, setActivePermissions] = useState<string[]>([]);
+  const [selectedSiteIds, setSelectedSiteIds] = useState<string[]>([]);
+  const [availableSites, setAvailableSites] = useState<SiteOption[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [staffList, setStaffList] = useState<StaffUser[]>([]);
   const [isTableLoading, setIsTableLoading] = useState(true);
@@ -59,6 +78,7 @@ export default function ManageUsersPage() {
   const [editEmail, setEditEmail] = useState("");
   const [editIsActive, setEditIsActive] = useState(true);
   const [editPermissions, setEditPermissions] = useState<string[]>([]);
+  const [editSiteIds, setEditSiteIds] = useState<string[]>([]);
   const [newPassword, setNewPassword] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
 
@@ -70,10 +90,7 @@ export default function ManageUsersPage() {
   const fetchStaff = async () => {
     try {
       setIsTableLoading(true);
-      const [response] = await Promise.all([
-        fetch("/api/users"),
-        new Promise((resolve) => setTimeout(resolve, 800)),
-      ]);
+      const response = await fetch("/api/users");
 
       if (response.ok) {
         const data = await response.json();
@@ -88,12 +105,33 @@ export default function ManageUsersPage() {
 
   useEffect(() => {
     fetchStaff();
+    fetch("/api/sites?activeOnly=true")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.sites) setAvailableSites(data.sites);
+      })
+      .catch(() => {});
   }, []);
 
   const handleRoleChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const selected = e.target.value;
     setRole(selected);
     setActivePermissions(rolePermissionsMap[selected] || []);
+    if (selected !== "Project Manager") {
+      setSelectedSiteIds([]);
+    }
+  };
+
+  const toggleCreateSite = (siteId: string) => {
+    setSelectedSiteIds((prev) =>
+      prev.includes(siteId) ? prev.filter((id) => id !== siteId) : [...prev, siteId]
+    );
+  };
+
+  const toggleEditSite = (siteId: string) => {
+    setEditSiteIds((prev) =>
+      prev.includes(siteId) ? prev.filter((id) => id !== siteId) : [...prev, siteId]
+    );
   };
 
   const toggleCreatePermission = (permission: string) => {
@@ -106,6 +144,10 @@ export default function ManageUsersPage() {
 
   const handleSubmitCreate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (role === "Project Manager" && selectedSiteIds.length === 0) {
+      toast.error("Please assign at least one site for the Project Manager.");
+      return;
+    }
     setIsLoading(true);
     const formData = new FormData(e.currentTarget);
     const userData = {
@@ -114,6 +156,7 @@ export default function ManageUsersPage() {
       password: formData.get("password"),
       role: role,
       permissions: activePermissions,
+      assignedSites: role === "Project Manager" ? selectedSiteIds : [],
     };
 
     try {
@@ -128,6 +171,7 @@ export default function ManageUsersPage() {
         (e.target as HTMLFormElement).reset();
         setRole("");
         setActivePermissions([]);
+        setSelectedSiteIds([]);
         fetchStaff();
       } else {
         toast.error(data.message);
@@ -146,6 +190,7 @@ export default function ManageUsersPage() {
     setEditEmail(user.email);
     setEditIsActive(user.isActive);
     setEditPermissions(user.permissions || []);
+    setEditSiteIds(user.assignedSites || []);
     setNewPassword("");
     setIsEditModalOpen(true);
   };
@@ -173,6 +218,7 @@ export default function ManageUsersPage() {
           isActive: editIsActive,
           permissions: editPermissions,
           newPassword: newPassword,
+          assignedSites: editingUser.role === "Project Manager" ? editSiteIds : undefined,
         }),
       });
 
@@ -308,6 +354,45 @@ export default function ManageUsersPage() {
               </div>
             </div>
 
+            {role === "Project Manager" && (
+              <div className="mb-8 p-5 bg-blue-500/5 dark:bg-blue-500/10 rounded-xl border border-blue-500/20 backdrop-blur-sm">
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 mb-3 flex items-center gap-2">
+                  <Building2 className="h-4 w-4 text-blue-500" />
+                  Assign Project Site(s) *
+                </label>
+                {availableSites.length === 0 ? (
+                  <p className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                    No active sites found. Please add sites first from the Sites / Projects tab.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                    {availableSites.map((site) => {
+                      const isSelected = selectedSiteIds.includes(site._id);
+                      return (
+                        <button
+                          key={site._id}
+                          type="button"
+                          onClick={() => toggleCreateSite(site._id)}
+                          className={`flex items-center p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                            isSelected
+                              ? "bg-blue-600/15 border-blue-500 text-blue-700 dark:text-blue-300 shadow-sm"
+                              : "bg-white/60 dark:bg-slate-900/50 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:border-blue-400/50"
+                          }`}
+                        >
+                          {isSelected ? (
+                            <CheckSquare className="h-4 w-4 text-blue-500 mr-2.5 shrink-0" />
+                          ) : (
+                            <Square className="h-4 w-4 text-slate-400 mr-2.5 shrink-0" />
+                          )}
+                          <span className="text-sm font-semibold truncate">{site.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="flex justify-end">
               <button
                 type="submit"
@@ -375,9 +460,18 @@ export default function ManageUsersPage() {
                         {staff.email}
                       </td>
                       <td className="px-6 py-4">
-                        <span className="px-3 py-1 text-xs font-semibold rounded-lg bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20 backdrop-blur-sm">
-                          {staff.role}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-3 py-1 text-xs font-semibold rounded-lg bg-blue-500/10 text-blue-700 dark:text-blue-400 border border-blue-500/20 backdrop-blur-sm">
+                            {staff.role}
+                          </span>
+                          {staff.role === "Project Manager" &&
+                            staff.assignedSiteNames &&
+                            staff.assignedSiteNames.length > 0 && (
+                              <span className="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">
+                                {staff.assignedSiteNames.join(", ")}
+                              </span>
+                            )}
+                        </div>
                       </td>
                       <td className="px-6 py-4">
                         <span
@@ -484,6 +578,39 @@ export default function ManageUsersPage() {
                   </div>
                 </div>
               </div>
+              {editingUser.role === "Project Manager" && (
+                <div className="p-5 bg-blue-500/5 dark:bg-blue-500/10 rounded-xl border border-blue-500/20">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 mb-3 flex items-center gap-2">
+                    <Building2 className="h-4 w-4 text-blue-500" />
+                    Assigned Project Site(s)
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {availableSites.map((site) => {
+                      const isSelected = editSiteIds.includes(site._id);
+                      return (
+                        <button
+                          key={site._id}
+                          type="button"
+                          onClick={() => toggleEditSite(site._id)}
+                          className={`flex items-center p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                            isSelected
+                              ? "bg-blue-600/15 border-blue-500 text-blue-700 dark:text-blue-300"
+                              : "bg-white/60 dark:bg-slate-900/50 border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300"
+                          }`}
+                        >
+                          {isSelected ? (
+                            <CheckSquare className="h-4 w-4 text-blue-500 mr-2.5 shrink-0" />
+                          ) : (
+                            <Square className="h-4 w-4 text-slate-400 mr-2.5 shrink-0" />
+                          )}
+                          <span className="text-sm font-semibold truncate">{site.name}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="bg-orange-50/50 dark:bg-orange-500/10 p-5 rounded-xl border border-orange-200/50 dark:border-orange-500/20 backdrop-blur-sm">
                 <label className="block text-sm font-semibold text-orange-800 dark:text-orange-400 mb-3 flex items-center">
                   <Key className="h-4 w-4 mr-2" /> Security Reset

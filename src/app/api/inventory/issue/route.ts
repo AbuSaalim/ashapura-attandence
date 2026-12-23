@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import SiteInventory from "@/models/SiteInventory";
 import InventoryLog from "@/models/InventoryLog";
-import { verifyInventoryAccess } from "@/lib/payrollAuth";
+import { verifyInventoryAccess, getAssignedSiteIdsForUser } from "@/lib/payrollAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +23,17 @@ export async function POST(req: NextRequest) {
     }
 
     await connectToDatabase();
+
+    const pmSiteIds = await getAssignedSiteIdsForUser(auth.userId, auth.role);
+    if (pmSiteIds !== null) {
+      const existing = await SiteInventory.findById(inventoryId).select("siteId").lean();
+      if (existing && !pmSiteIds.includes((existing as any).siteId?.toString())) {
+        return NextResponse.json(
+          { error: "Forbidden: You can only issue material from your assigned site(s)." },
+          { status: 403 }
+        );
+      }
+    }
 
     // Atomic check-and-decrement so stock can never go negative
     const updated = await SiteInventory.findOneAndUpdate(

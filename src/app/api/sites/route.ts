@@ -1,20 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Site from "@/models/Site";
-import { verifyInventoryAccess } from "@/lib/payrollAuth";
+import { verifyRoleAccess, getAssignedSiteIdsForUser } from "@/lib/payrollAuth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = await verifyInventoryAccess();
+    const auth = await verifyRoleAccess(["Super", "Admin", "Project Manager", "HR"]);
     if (!auth.authorized) return auth.response;
 
     await connectToDatabase();
     const { searchParams } = new URL(req.url);
     const activeOnly = searchParams.get("activeOnly") === "true";
 
-    const filter = activeOnly ? { status: "Active" } : {};
+    const filter: Record<string, any> = activeOnly ? { status: "Active" } : {};
+    const pmSiteIds = await getAssignedSiteIdsForUser(auth.userId, auth.role);
+    if (pmSiteIds !== null) {
+      filter._id = { $in: pmSiteIds };
+    }
     const sites = await Site.find(filter).sort({ status: 1, name: 1 }).lean();
 
     return NextResponse.json({ sites }, { status: 200 });
@@ -29,7 +33,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await verifyInventoryAccess();
+    const auth = await verifyRoleAccess(["Super", "Admin"]);
     if (!auth.authorized) return auth.response;
 
     const body = await req.json();
@@ -77,7 +81,7 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const auth = await verifyInventoryAccess();
+    const auth = await verifyRoleAccess(["Super", "Admin"]);
     if (!auth.authorized) return auth.response;
 
     const body = await req.json();

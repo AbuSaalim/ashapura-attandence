@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import Vendor from "@/models/Vendor";
-import { verifyVendorAccess } from "@/lib/payrollAuth";
+import { verifyVendorReadAccess, verifyVendorWriteAccess } from "@/lib/payrollAuth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = await verifyVendorAccess();
+    const auth = await verifyVendorReadAccess();
     if (!auth.authorized) return auth.response;
 
     await connectToDatabase();
@@ -59,7 +59,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await verifyVendorAccess();
+    const auth = await verifyVendorWriteAccess();
     if (!auth.authorized) return auth.response;
 
     const body = await req.json();
@@ -107,7 +107,7 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const auth = await verifyVendorAccess();
+    const auth = await verifyVendorWriteAccess();
     if (!auth.authorized) return auth.response;
 
     const body = await req.json();
@@ -152,7 +152,7 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const auth = await verifyVendorAccess();
+    const auth = await verifyVendorWriteAccess();
     if (!auth.authorized) return auth.response;
 
     const { searchParams } = new URL(req.url);

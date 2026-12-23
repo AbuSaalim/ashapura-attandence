@@ -3,7 +3,7 @@ import { connectToDatabase } from "@/lib/mongodb";
 import SiteInventory from "@/models/SiteInventory";
 import InventoryLog from "@/models/InventoryLog";
 import Site from "@/models/Site";
-import { verifyInventoryAccess } from "@/lib/payrollAuth";
+import { verifyInventoryAccess, getAssignedSiteIdsForUser } from "@/lib/payrollAuth";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +32,13 @@ export async function POST(req: NextRequest) {
 
     if (!sourceItem) {
       return NextResponse.json({ error: "Source inventory item not found" }, { status: 404 });
+    }
+    const pmSiteIds = await getAssignedSiteIdsForUser(auth.userId, auth.role);
+    if (pmSiteIds !== null && !pmSiteIds.includes(sourceItem.siteId.toString())) {
+      return NextResponse.json(
+        { error: "Forbidden: You can only transfer stock from your assigned site(s)." },
+        { status: 403 }
+      );
     }
     if (!destSite) {
       return NextResponse.json({ error: "Destination site not found" }, { status: 404 });

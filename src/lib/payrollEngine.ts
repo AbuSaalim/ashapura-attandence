@@ -126,13 +126,16 @@ export async function calculateEmployeePayrollForMonth(
 
 
 /**
- * Runs calculation engine for all active employees for a given month.
+ * Runs calculation engine for all active employees for a given month using
+ * constant O(1) batched DB queries + bulkWrite instead of N+1 per-user queries.
  */
 export async function calculateAllEmployeesPayrollForMonth(periodMonth: string) {
   await connectToDatabase();
   const superAdminRoles = await Role.find({
     name: { $regex: /^Super/i },
-  }).select("_id").lean();
+  })
+    .select("_id")
+    .lean();
   const superAdminRoleIds = superAdminRoles.map((r: any) => r._id);
 
   const allUsers = await User.find({
@@ -142,19 +145,120 @@ export async function calculateAllEmployeesPayrollForMonth(periodMonth: string) 
     .select("_id name email role")
     .lean();
 
-  const calcPromises = allUsers.map(async (user) => {
-    try {
-      const calcResult = await calculateEmployeePayrollForMonth(user._id.toString(), periodMonth);
-      return {
-        ...calcResult,
-        user,
-      };
-    } catch (err) {
-      console.error(`Error calculating payroll for user ${user._id}:`, err);
-      return null;
-    }
-  });
+  if (allUsers.length === 0) return [];
 
-  const settled = await Promise.all(calcPromises);
-  return settled.filter((r): r is NonNullable<typeof r> => r !== null);
+  const userIds = allUsers.map((u: any) => u._id);
+  const regexMonth = new RegExp(`^${periodMonth}`);
+  const todayIST = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+  const [existingRecords, salaryStructs, allAttendances, allLeaves, activeHolidays] =
+    await Promise.all([
+      PayrollRecord.find({ periodMonth, userId: { $in: userIds } }).lean(),
+      SalaryStructure.find({ isActive: true, userId: { $in: userIds } }).lean(),
+      Attendance.find({ userId: { $in: userIds }, date: { $regex: regexMonth } }).lean(),
+      Leave.find({ userId: { $in: userIds }, status: "Approved", date: { $regex: regexMonth } }).lean(),
+      PublicHoliday.find({ isActive: true, dateString: { $regex: regexMonth } }).lean(),
+    ]);
+
+  const recordMap = new Map<string, any>(
+    existingRecords.map((r: any) => [r.userId.toString(), r])
+  );
+  const structMap = new Map<string, any>(
+    salaryStructs.map((s: any) => [s.userId.toString(), s])
+  );
+  const attMap = new Map<string, any[]>();
+  for (const att of allAttendances as any[]) {
+    const uid = att.userId.toString();
+    if (!attMap.has(uid)) attMap.set(uid, []);
+    attMap.get(uid)!.push(att);
+  }
+  const leaveMap = new Map<string, any[]>();
+  for (const lv of allLeaves as any[]) {
+    const uid = lv.userId.toString();
+    if (!leaveMap.has(uid)) leaveMap.set(uid, []);
+    leaveMap.get(uid)!.push(lv);
+  }
+
+  const bulkOps: any[] = [];
+  const results: any[] = [];
+
+  for (const user of allUsers as any[]) {
+    const uid = user._id.toString();
+    const existingRecord = recordMap.get(uid);
+
+    if (existingRecord && existingRecord.status === "APPROVED_LOCKED") {
+      results.push({
+        userId: uid,
+        periodMonth: existingRecord.periodMonth,
+        totalPresentDays: existingRecord.totalPresentDays,
+        totalAbsentDays: existingRecord.totalAbsentDays,
+        totalWorkingHours: existingRecord.totalWorkingHours,
+        averageWorkingDays: existingRecord.averageWorkingDays,
+        overtimeHours: existingRecord.overtimeHours,
+        dailyRate: existingRecord.dailyRate,
+        overtimeRate: existingRecord.overtimeRate,
+        baseCalculatedEarnings: existingRecord.baseCalculatedEarnings,
+        overtimeEarnings: existingRecord.overtimeEarnings,
+        absentPenaltyDeductions: existingRecord.absentPenaltyDeductions,
+        adjustments: existingRecord.adjustments || [],
+        netPayableAmount: existingRecord.netPayableAmount,
+        status: "APPROVED_LOCKED" as const,
+        isLocked: true,
+        approvedLeavesCount: existingRecord.approvedLeavesCount || 0,
+        paidLeaveDays: existingRecord.paidLeaveDays || 0,
+        lwpDays: existingRecord.lwpDays || 0,
+        publicHolidayDays: existingRecord.publicHolidayDays || 0,
+        user,
+      });
+      continue;
+    }
+
+    const salaryStruct = structMap.get(uid);
+    const salaryConfig = {
+      dailyRate: salaryStruct?.dailyRate ?? 800,
+      overtimeRate: salaryStruct?.overtimeRate ?? 120,
+      monthlyFixedSalary: salaryStruct?.monthlyFixedSalary ?? 0,
+      standardShiftHours: salaryStruct?.standardShiftHours ?? 9,
+    };
+
+    const adjustments = existingRecord?.adjustments || [];
+    const metrics = computePayrollMetrics({
+      attendanceRecords: attMap.get(uid) || [],
+      approvedLeaves: leaveMap.get(uid) || [],
+      activeHolidays: activeHolidays as any[],
+      salaryConfig,
+      adjustments,
+      todayIST,
+    });
+
+    bulkOps.push({
+      updateOne: {
+        filter: { userId: user._id, periodMonth },
+        update: {
+          $set: {
+            ...metrics,
+            adjustments,
+            status: "DRAFT",
+          },
+        },
+        upsert: true,
+      },
+    });
+
+    results.push({
+      userId: uid,
+      periodMonth,
+      ...metrics,
+      adjustments,
+      status: "DRAFT" as const,
+      isLocked: false,
+      user,
+    });
+  }
+
+  if (bulkOps.length > 0) {
+    await PayrollRecord.bulkWrite(bulkOps);
+  }
+
+  return results;
 }

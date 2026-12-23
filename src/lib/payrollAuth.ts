@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import * as jose from "jose";
 import { getJwtSecret } from "@/lib/jwt";
+import { connectToDatabase } from "@/lib/mongodb";
+import User from "@/models/User";
 
 type AuthResult =
   | { authorized: true; userId: string; email: string; role: string }
@@ -68,15 +70,43 @@ export async function verifyPayrollAccess(): Promise<AuthResult> {
 }
 
 /**
- * Verifies that the incoming request is from Super Admin or Employee (HR is strictly blocked).
+ * Verifies that the incoming request is from Super Admin, Project Manager, or HR (read-only for HR; Employee is blocked).
  */
-export async function verifyVendorAccess(): Promise<AuthResult> {
-  return verifyRoleAccess(["Super", "Admin", "Employee"]);
+export async function verifyVendorReadAccess(): Promise<AuthResult> {
+  return verifyRoleAccess(["Super", "Admin", "Project Manager", "HR"]);
 }
 
 /**
- * Verifies that the incoming request is from Super Admin, Employee, or HR.
+ * Verifies that the incoming request is from Super Admin or Project Manager (HR and Employee are blocked).
+ */
+export async function verifyVendorWriteAccess(): Promise<AuthResult> {
+  return verifyRoleAccess(["Super", "Admin", "Project Manager"]);
+}
+
+/**
+ * Backward-compatible alias for vendor write access.
+ */
+export async function verifyVendorAccess(): Promise<AuthResult> {
+  return verifyVendorWriteAccess();
+}
+
+/**
+ * Verifies that the incoming request is from Super Admin, Project Manager, or HR (Employee is blocked).
  */
 export async function verifyInventoryAccess(): Promise<AuthResult> {
-  return verifyRoleAccess(["Super", "Admin", "Employee", "HR"]);
+  return verifyRoleAccess(["Super", "Admin", "Project Manager", "HR"]);
+}
+
+/**
+ * Returns null for unrestricted roles (Super Admin / HR), or string[] of assigned site IDs for Project Manager.
+ */
+export async function getAssignedSiteIdsForUser(
+  userId: string,
+  role: string
+): Promise<string[] | null> {
+  if (role !== "Project Manager") return null;
+  await connectToDatabase();
+  const user = await User.findById(userId).select("assignedSites").lean();
+  if (!user || !Array.isArray((user as any).assignedSites)) return [];
+  return (user as any).assignedSites.map((id: any) => id.toString());
 }

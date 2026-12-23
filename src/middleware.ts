@@ -57,6 +57,9 @@ function getAuthorizedPathForRole(role: string): string {
   if (baseRole === "HR") {
     return "/dashboard/hr";
   }
+  if (baseRole === "Project Manager") {
+    return "/dashboard/project-manager";
+  }
   return "/dashboard/employee";
 }
 
@@ -94,16 +97,22 @@ export async function middleware(request: NextRequest) {
       return NextResponse.next(); // Allow Super Admin to access /dashboard and all HR paths
     }
 
+    const isSitesPath =
+      path === "/dashboard/sites" || path.startsWith("/dashboard/sites/");
+    if (isSitesPath && isSuperAdmin) {
+      return NextResponse.next(); // Only Super Admin can manage Sites / Projects
+    }
+
     const isInventoryPath =
       path === "/dashboard/inventory" || path.startsWith("/dashboard/inventory/");
-    if (isInventoryPath) {
-      return NextResponse.next(); // Super Admin, HR, and Employee can access Site Inventory
+    if (isInventoryPath && (isSuperAdmin || baseRole === "Project Manager" || baseRole === "HR")) {
+      return NextResponse.next(); // Super Admin, Project Manager, and HR can access Site Inventory
     }
 
     const isVendorPath =
       path === "/dashboard/vendor" || path.startsWith("/dashboard/vendor/");
-    if (isVendorPath && baseRole !== "HR") {
-      return NextResponse.next(); // Super Admin and Employee can access Vendor Entry; HR is blocked
+    if (isVendorPath && (isSuperAdmin || baseRole === "Project Manager" || baseRole === "HR")) {
+      return NextResponse.next(); // Super Admin, Project Manager, and HR (view-only) can access Vendor Entry
     }
 
     // Enforce strict boundaries: redirect if path does not match their assigned folder prefix
